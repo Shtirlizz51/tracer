@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#121212">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Live Price Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --card-bg: #f5f5f5;
+      --text-color: #1a1a1a;
+      --accent-color: #0066ff;
+      --border-color: #cccccc;
+      --positive-color: #2e8331;
+      --negative-color: #c0392b;
+      --neutral-color: #555555;
+      --shadow-color: rgba(0, 0, 0, 0.08);
+      --warning-color: #f39c12;
+    }
+
+    body.dark {
+      --bg-color: #121212;
+      --card-bg: #1e1e1e;
+      --text-color: #f5f5f5;
+      --accent-color: #4a90e2;
+      --border-color: #3c3c3c;
+      --positive-color: #27ae60;
+      --negative-color: #e74c3c;
+      --neutral-color: #bbbbbb;
+      --shadow-color: rgba(0, 0, 0, 0.3);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .branding {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    h1 { margin: 0; font-size: 26px; }
+    h2 { margin: 0 0 15px 0; font-size: 18px; }
+
+    .icon-button {
+      border: none;
+      background: var(--card-bg);
+      color: var(--text-color);
+      padding: 10px 14px;
+      width: auto;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px var(--shadow-color);
+      transition: transform 0.2s ease;
+    }
+
+    .icon-button:hover { transform: scale(1.05); }
+
+    .fire-logo {
+      position: relative; display: inline-block; font-size: 32px; font-weight: 800;
+      letter-spacing: 2px; color: transparent;
+      background-image: linear-gradient(120deg, #fff4d0 0%, #ffb347 20%, #ff6a00 50%, #ff2200 75%, #ffd86d 100%),
+                        linear-gradient(0deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 55%);
+      background-size: 220% 220%, 100% 100%; background-position: 0% 50%, 0 0;
+      background-blend-mode: lighten; -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent; animation: fireFlow 2.4s ease-in-out infinite;
+      user-select: none; pointer-events: none;
+    }
+
+    .fire-logo::before {
+      content: attr(data-text); position: absolute; inset: 0;
+      background: linear-gradient(0deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.35) 35%, rgba(255, 255, 255, 0) 60%);
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      mix-blend-mode: screen; opacity: 0.65; animation: glossSweep 3.2s ease-in-out infinite; pointer-events: none;
+    }
+
+    @keyframes fireFlow { 0% { background-position: 0% 50%, 0 0; } 50% { background-position: 100% 50%, 0 0; } 100% { background-position: 0% 50%, 0 0; } }
+    @keyframes glossSweep { 0% { opacity: 0.5; } 30% { opacity: 0.75; } 60% { opacity: 0.45; } 100% { opacity: 0.65; } }
+
+    .layout {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;
+    }
+
+    .card {
+      background: var(--card-bg); padding: 18px; border-radius: 12px;
+      box-shadow: 0 4px 12px var(--shadow-color); border: 1px solid var(--border-color);
+    }
+
+    label { display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; }
+
+    input, button, select {
+      width: 100%; padding: 12px; font-size: 16px; border: 1px solid var(--border-color);
+      border-radius: 8px; background: var(--bg-color); color: var(--text-color); box-sizing: border-box; outline: none;
+    }
+
+    input:focus, select:focus { border-color: var(--accent-color); }
+    button { font-size: 16px; min-height: 44px; }
+
+    button.primary { background: var(--accent-color); color: #ffffff; border: none; font-weight: bold; cursor: pointer; transition: opacity 0.2s ease; }
+    button.primary:hover { opacity: 0.9; }
+    button.secondary { background: transparent; color: var(--text-color); border: 1px solid var(--border-color); cursor: pointer; }
+    button.secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    button.warning { border-color: var(--warning-color); color: var(--warning-color); font-weight: bold; }
+    button.warning.active { background: var(--warning-color); color: #000; }
+
+    .input-group { margin-bottom: 15px; }
+    .input-wrapper { display: flex; align-items: center; gap: 8px; }
+    .toggle-visibility { width: auto; padding: 12px 14px; flex-shrink: 0; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color); cursor: pointer; }
+
+    .status-message { margin-top: 10px; font-size: 14px; color: var(--neutral-color); word-wrap: break-word; }
+    .status-message.success { color: var(--positive-color); }
+    .status-message.error { color: var(--negative-color); }
+    .status-message.warn { color: var(--warning-color); }
+
+    .alerts-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .alert-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: var(--bg-color); border-radius: 8px; border: 1px solid var(--border-color); }
+    .alert-item button { width: auto; min-width: 90px; padding: 8px 12px; min-height: unset; }
+    .alert-info { flex: 1; margin-right: 12px; }
+    .alert-title { font-weight: 600; margin-bottom: 6px; font-size: 15px; }
+    .alert-progress { font-size: 13px; color: var(--neutral-color); }
+    .alert-progress.waiting { color: var(--negative-color); }
+    .alert-progress.ready { color: var(--positive-color); }
+
+    .actions-row { display: flex; gap: 10px; margin-top: 10px; margin-bottom: 5px; }
+    .actions-row button { flex: 1; }
+
+    .neutral { color: var(--neutral-color); }
+    .positive { color: var(--positive-color); }
+    .negative { color: var(--negative-color); }
+
+    .price-item { padding: 12px; margin: 8px 0; border: 1px solid var(--border-color); border-radius: 8px; display: flex; justify-content: space-between; background: var(--bg-color); font-size: 15px; }
+    .summary-box { padding: 12px; margin-top: 15px; border: 1px solid var(--border-color); border-radius: 8px; font-weight: bold; background: var(--bg-color); text-align: center; }
+    .header { font-weight: bold; margin-bottom: 10px; font-size: 14px; }
+    .muted { color: var(--neutral-color); font-size: 14px; }
+
+    /* Адаптация для мобильных */
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      h1 { font-size: 22px; }
+      .actions-row { flex-direction: column; }
+      .actions-row button { width: 100%; }
+      .alert-item { flex-direction: column; align-items: stretch; gap: 12px; }
+      .alert-info { margin-right: 0; }
+      .alert-item button { width: 100%; }
+      .price-item { flex-direction: column; gap: 6px; text-align: center; }
+      .price-item span { display: block; }
+    }
+  </style>
+</head>
+<body class="dark">
+  <div class="top-bar">
+    <div class="branding">
+      <h1>Live Price Tracker</h1>
+      <div class="fire-logo" data-text="Shtirlizz">Shtirlizz</div>
+    </div>
+    <button id="themeToggle" class="icon-button" title="Сменить тему">&#9728;</button>
+  </div>
+
+  <div class="layout">
+    <section class="card">
+      <h2>Параметры трекинга</h2>
+      <div class="input-group">
+        <label for="basket">Валюты (через запятую):</label>
+        <input type="text" id="basket" value="BTC,ETH,SOL,AVAX,LINK" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label for="updateInterval">Частота (сек, от 5):</label>
+        <input type="number" id="updateInterval" value="10" min="5">
+      </div>
+      <div class="actions-row">
+        <button type="button" id="startButton" class="primary">Старт</button>
+        <button type="button" id="stopButton" class="secondary" disabled>Стоп</button>
+        <button type="button" id="wakeLockBtn" class="secondary warning">Анти-сон</button>
+      </div>
+      <div id="status" class="status-message">Статус: Остановлено</div>
+      <div id="wakeLockStatus" class="status-message"></div>
+      <div id="error" class="status-message error" style="display: none;"></div>
+    </section>
+
+    <section class="card">
+      <h2>Настройки Telegram</h2>
+      <div class="input-group">
+        <label for="telegramKey">Ключ канала (chat_id):</label>
+        <div class="input-wrapper">
+          <input type="password" id="telegramKey" autocomplete="off" placeholder="-1001234567890">
+          <button type="button" class="toggle-visibility" data-target="telegramKey">&#128065;</button>
+        </div>
+      </div>
+      <div class="input-group">
+        <label for="telegramToken">Токен бота:</label>
+        <div class="input-wrapper">
+          <input type="password" id="telegramToken" autocomplete="off" placeholder="1234567890:ABCDEF...">
+          <button type="button" class="toggle-visibility" data-target="telegramToken">&#128065;</button>
+        </div>
+      </div>
+      <div class="actions-row">
+        <button type="button" id="saveTelegramBtn" class="secondary">Сохранить</button>
+        <button type="button" id="checkTelegramBtn" class="primary">Проверить ТГ</button>
+      </div>
+      <div id="telegramStatus" class="status-message"></div>
+    </section>
+
+    <section class="card">
+      <h2>Оповещения</h2>
+      <div class="input-group">
+        <label for="alertTicker">Валюта (тикер):</label>
+        <input type="text" id="alertTicker" placeholder="BTC" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label for="alertPrice">Целевая цена (USDT):</label>
+        <input type="number" id="alertPrice" min="0" step="0.0001" placeholder="45000">
+      </div>
+      <div class="input-group">
+        <label for="alertDirection">Тип сигнала:</label>
+        <select id="alertDirection">
+          <option value="above">Вырастет до цены</option>
+          <option value="below">Упадет до цены</option>
+        </select>
+      </div>
+      <div class="actions-row">
+        <button type="button" id="addAlertButton" class="primary">Добавить</button>
+        <button type="button" id="clearAlertsButton" class="secondary">Очистить все</button>
+      </div>
+      <div id="alertMessage" class="status-message"></div>
+      <div id="alertsList" class="alerts-list"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top: 20px;">
+    <h2>Динамика цен</h2>
+    <div id="prices"></div>
+  </section>
+
+  <script>
+    const stateStorageKey = 'cryptoTrackerState';
+    let intervalId = null;
+    let startPrices = {};
+    let currentPrices = {};
+    let isRunning = false;
+    let alerts = [];
+    let isRefreshing = false;
+    let isCheckingAlerts = false;
+    
+    // Новые переменные для Аудио и Анти-сна
+    let audioCtx = null;
+    let wakeLock = null;
+
+    const startButton = document.getElementById('startButton');
+    const stopButton = document.getElementById('stopButton');
+    const wakeLockBtn = document.getElementById('wakeLockBtn');
+    const saveTelegramBtn = document.getElementById('saveTelegramBtn');
+    const checkTelegramBtn = document.getElementById('checkTelegramBtn');
+    const themeToggleButton = document.getElementById('themeToggle');
+    const telegramStatus = document.getElementById('telegramStatus');
+    const alertMessage = document.getElementById('alertMessage');
+    const clearAlertsButton = document.getElementById('clearAlertsButton');
+
+    // --- АУДИО И АНТИ-СОН ---
+    const initAudio = () => {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    };
+
+    const playAlarmSound = () => {
+      if (!audioCtx) return;
+      // Серия из 3-х громких сигналов
+      for (let i = 0; i < 3; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime + i * 0.3);
+        gain.gain.setValueAtTime(0.5, audioCtx.currentTime + i * 0.3);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i * 0.3 + 0.2);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + i * 0.3);
+        osc.stop(audioCtx.currentTime + i * 0.3 + 0.2);
+      }
+    };
+
+    const toggleWakeLock = async () => {
+      const statusDiv = document.getElementById('wakeLockStatus');
+      if (wakeLock === null) {
+        try {
+          if ('wakeLock' in navigator) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLockBtn.classList.add('active');
+            wakeLockBtn.textContent = 'Анти-сон: АКТИВЕН';
+            statusDiv.textContent = 'Экран и скрипты не уснут.';
+            statusDiv.className = 'status-message success';
+            
+            wakeLock.addEventListener('release', () => {
+              wakeLock = null;
+              wakeLockBtn.classList.remove('active');
+              wakeLockBtn.textContent = 'Анти-сон';
+              statusDiv.textContent = 'Анти-сон сброшен системой.';
+              statusDiv.className = 'status-message error';
+            });
+          } else {
+            statusDiv.textContent = 'Анти-сон не поддерживается этим браузером.';
+            statusDiv.className = 'status-message error';
+          }
+        } catch (err) {
+          statusDiv.textContent = `Ошибка: ${err.message}`;
+          statusDiv.className = 'status-message error';
+        }
+      } else {
+        wakeLock.release();
+      }
+    };
+    // -------------------------
+
+    const updateThemeButton = () => {
+      if (!themeToggleButton) return;
+      const isDark = document.body.classList.contains('dark');
+      themeToggleButton.innerHTML = isDark ? '&#9728;' : '&#9790;';
+      themeToggleButton.title = isDark ? 'Светлая тема' : 'Тёмная тема';
+    };
+
+    const saveState = () => {
+      const state = {
+        basket: document.getElementById('basket').value,
+        updateInterval: document.getElementById('updateInterval').value,
+        startPrices, currentPrices, isRunning,
+        telegramKey: document.getElementById('telegramKey').value,
+        telegramToken: document.getElementById('telegramToken').value,
+        alerts, theme: document.body.classList.contains('dark') ? 'dark' : 'light',
+        alertDirection: document.getElementById('alertDirection').value
+      };
+      localStorage.setItem(stateStorageKey, JSON.stringify(state));
+    };
+
+    const renderAlerts = () => {
+      const container = document.getElementById('alertsList');
+      if (!container) return;
+      if (!alerts.length) {
+        container.innerHTML = '<div class="muted">Оповещений пока нет.</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      alerts.forEach((alert, index) => {
+        const item = document.createElement('div');
+        item.className = 'alert-item';
+        const info = document.createElement('div');
+        info.className = 'alert-info';
+        
+        const title = document.createElement('div');
+        title.className = 'alert-title';
+        const dirText = alert.direction === 'below' ? '<=' : '>=';
+        title.textContent = `${alert.ticker} ${dirText} ${alert.price} USDT`;
+
+        const progress = document.createElement('div');
+        progress.className = 'alert-progress';
+        const curValue = currentPrices[alert.ticker];
+        
+        if (curValue) {
+            progress.textContent = `Текущая: ${curValue}`;
+            progress.classList.add('waiting');
+        } else {
+            progress.textContent = 'Ожидание данных...';
+        }
+
+        info.append(title, progress);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'secondary remove-alert';
+        btn.dataset.index = index;
+        btn.textContent = 'Удалить';
+
+        item.append(info, btn);
+        container.appendChild(item);
+      });
+    };
+
+    const loadState = () => {
+      const raw = localStorage.getItem(stateStorageKey);
+      if (!raw) return renderAlerts();
+
+      try {
+        const p = JSON.parse(raw);
+        document.getElementById('basket').value = p.basket || 'BTC,ETH,SOL,AVAX,LINK';
+        document.getElementById('updateInterval').value = p.updateInterval || '10';
+        document.getElementById('telegramKey').value = p.telegramKey || '';
+        document.getElementById('telegramToken').value = p.telegramToken || '';
+        if (p.alertDirection) document.getElementById('alertDirection').value = p.alertDirection;
+        if (p.theme === 'dark') document.body.classList.add('dark');
+        else document.body.classList.remove('dark');
+        updateThemeButton();
+
+        startPrices = p.startPrices || {};
+        currentPrices = p.currentPrices || {};
+        isRunning = p.isRunning || false;
+        alerts = p.alerts || [];
+        renderAlerts();
+
+        if (isRunning) {
+          startButton.disabled = true; stopButton.disabled = false;
+          document.getElementById('status').textContent = 'Статус: Активно';
+          updateDisplay(); checkAlerts();
+          const intv = Math.max(parseInt(document.getElementById('updateInterval').value) || 10, 5) * 1000;
+          intervalId = setInterval(refreshPrices, intv);
+        }
+      } catch (e) { console.error('Ошибка загрузки', e); localStorage.removeItem(stateStorageKey); }
+    };
+
+    const fetchPrices = async (tickers) => {
+      try {
+        const syms = tickers.filter(t => t.trim()).map(t => `${t}USDT`);
+        const res = await axios.get('https://api.binance.com/api/v3/ticker/price', {
+          params: { symbols: JSON.stringify(syms) }, timeout: 5000
+        });
+        const prices = {};
+        res.data.forEach(item => { prices[item.symbol.replace('USDT', '')] = parseFloat(item.price); });
+        document.getElementById('error').style.display = 'none';
+        return prices;
+      } catch (err) {
+        document.getElementById('error').style.display = 'block';
+        document.getElementById('error').textContent = `Ошибка API: ${err.message}`;
+        return null;
+      }
+    };
+
+    const updateDisplay = () => {
+      const div = document.getElementById('prices');
+      if (!currentPrices || !Object.keys(currentPrices).length) {
+        div.innerHTML = '<div class="muted">Нет данных.</div>'; return;
+      }
+      div.innerHTML = '<div class="header">Тикер / Старт / Текущая (Изм.)</div>';
+      Object.keys(currentPrices).forEach(t => {
+        const start = startPrices[t] || 0;
+        const cur = currentPrices[t];
+        const pct = start ? ((cur - start) / start) * 100 : 0;
+        const cls = pct > 0 ? 'positive' : pct < 0 ? 'negative' : 'neutral';
+        div.innerHTML += `<div class="price-item"><span><b>${t}</b></span> <span>${start.toFixed(2)}</span> <span class="${cls}">${cur.toFixed(2)} (${pct.toFixed(2)}%)</span></div>`;
+      });
+    };
+
+    const sendTelegramMessage = async (msg) => {
+      const tkn = document.getElementById('telegramToken').value.trim();
+      const chat = document.getElementById('telegramKey').value.trim();
+      if (!tkn || !chat) return false;
+      try {
+        await axios.post(`https://api.telegram.org/bot${tkn}/sendMessage`, { chat_id: chat, text: msg });
+        return true;
+      } catch (e) { return false; }
+    };
+
+    const checkAlerts = async () => {
+      if (!alerts.length || isCheckingAlerts || !Object.keys(currentPrices).length) return;
+      isCheckingAlerts = true;
+      try {
+        let toRemove = [];
+        for (let i = 0; i < alerts.length; i++) {
+          const a = alerts[i];
+          const cur = currentPrices[a.ticker];
+          if (!cur) continue;
+          
+          const hit = a.direction === 'below' ? cur <= a.price : cur >= a.price;
+          if (hit) {
+            playAlarmSound(); // ЗВУКОВОЙ СИГНАЛ
+            const msg = `🚨 СИГНАЛ!\n${a.ticker} достиг ${cur} USDT\nЦель была: ${a.price}`;
+            const sent = await sendTelegramMessage(msg);
+            if (sent) toRemove.push(i); // Удаляем только если ТГ принял
+          }
+        }
+        if (toRemove.length) {
+          alerts = alerts.filter((_, idx) => !toRemove.includes(idx));
+          renderAlerts(); saveState();
+        }
+      } finally { isCheckingAlerts = false; }
+    };
+
+    const refreshPrices = async () => {
+      if (!isRunning || isRefreshing) return;
+      isRefreshing = true;
+      try {
+        const t = Object.keys(startPrices);
+        if (!t.length) return;
+        const newP = await fetchPrices(t);
+        if (newP) {
+          currentPrices = newP;
+          updateDisplay();
+          await checkAlerts();
+          renderAlerts();
+          saveState();
+        }
+      } finally { isRefreshing = false; }
+    };
+
+    const startTracking = async () => {
+      if (isRunning) return;
+      initAudio(); // Инициализация звука по клику
+      
+      let t = document.getElementById('basket').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      if (!t.length) return alert('Введите валюты!');
+      
+      isRunning = true;
+      startButton.disabled = true; stopButton.disabled = false;
+      document.getElementById('status').textContent = 'Статус: Активно';
+
+      let intv = Math.max(parseInt(document.getElementById('updateInterval').value) || 10, 5);
+      
+      startPrices = await fetchPrices(t);
+      if (!startPrices) { stopTracking(); return alert('Ошибка API!'); }
+      currentPrices = { ...startPrices };
+      
+      updateDisplay(); await checkAlerts(); renderAlerts(); saveState();
+      intervalId = setInterval(refreshPrices, intv * 1000);
+    };
+
+    const stopTracking = () => {
+      isRunning = false; clearInterval(intervalId); intervalId = null;
+      startButton.disabled = false; stopButton.disabled = true;
+      document.getElementById('status').textContent = 'Статус: Остановлено';
+      saveState();
+    };
+
+    const initUI = () => {
+      startButton.addEventListener('click', startTracking);
+      stopButton.addEventListener('click', stopTracking);
+      wakeLockBtn.addEventListener('click', toggleWakeLock);
+      
+      saveTelegramBtn.addEventListener('click', () => {
+        saveState();
+        document.getElementById('telegramStatus').textContent = 'Сохранено';
+        document.getElementById('telegramStatus').className = 'status-message success';
+      });
+
+      checkTelegramBtn.addEventListener('click', async () => {
+          document.getElementById('telegramStatus').textContent = 'Отправка...';
+          const ok = await sendTelegramMessage('Тестовое сообщение от Live Price Tracker');
+          document.getElementById('telegramStatus').textContent = ok ? 'Успешно отправлено!' : 'Ошибка отправки. Проверь токен/ID.';
+          document.getElementById('telegramStatus').className = `status-message ${ok ? 'success' : 'error'}`;
+      });
+
+      themeToggleButton.addEventListener('click', () => {
+        document.body.classList.toggle('dark');
+        updateThemeButton(); saveState();
+      });
+
+      document.getElementById('addAlertButton').addEventListener('click', () => {
+        initAudio(); // Разрешаем звук
+        const t = document.getElementById('alertTicker').value.trim().toUpperCase();
+        const p = parseFloat(document.getElementById('alertPrice').value);
+        const d = document.getElementById('alertDirection').value;
+        if (t && p > 0) {
+          alerts.push({ ticker: t, price: p, direction: d });
+          document.getElementById('alertTicker').value = '';
+          document.getElementById('alertPrice').value = '';
+          renderAlerts(); saveState(); checkAlerts();
+        }
+      });
+
+      clearAlertsButton.addEventListener('click', () => { alerts = []; renderAlerts(); saveState(); });
+
+      document.getElementById('alertsList').addEventListener('click', (e) => {
+        if (e.target.matches('.remove-alert')) {
+          alerts.splice(parseInt(e.target.dataset.index), 1);
+          renderAlerts(); saveState();
+        }
+      });
+
+      document.querySelectorAll('.toggle-visibility').forEach(b => {
+        b.addEventListener('click', (e) => {
+          const inp = document.getElementById(e.currentTarget.dataset.target);
+          if (inp.type === 'password') { inp.type = 'text'; e.currentTarget.innerHTML = '&#128068;'; }
+          else { inp.type = 'password'; e.currentTarget.innerHTML = '&#128065;'; }
+        });
+      });
+
+      ['basket', 'updateInterval', 'telegramKey', 'telegramToken', 'alertDirection'].forEach(id => {
+        document.getElementById(id).addEventListener('input', saveState);
+      });
+    };
+
+    window.addEventListener('load', () => { initUI(); loadState(); updateThemeButton(); });
+  </script>
+</body>
+</html>
